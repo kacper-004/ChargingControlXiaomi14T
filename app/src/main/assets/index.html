@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Charging Control</title>
+<style>
+:root{
+  --bg:#fef7ff;--sch:#ece6f0;--on:#1d1b20;--onv:#6f6a77;--line:#e3dde8;
+  --p:#6750a4;--onp:#fff;--warn:#b3261e;--neg:var(--on);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141218;--sch:#2b2930;--on:#e6e0e9;--onv:#9a94a3;--line:#2e2c33;
+  --p:#d0bcff;--onp:#381e72;--warn:#f2b8b5;--neg:var(--on);
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0 auto;max-width:520px;padding:max(24px,env(safe-area-inset-top)) 24px 40px;background:var(--bg);color:var(--on);
+  font-family:"Google Sans Flex","Google Sans",Roboto,system-ui,sans-serif}
+
+header{display:flex;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:15px;font-weight:600;color:var(--onv);letter-spacing:.2px}
+.chip{font-size:12px;font-weight:700;color:var(--p);letter-spacing:.6px;text-transform:uppercase}
+
+.big{margin:36px 0 4px;align-items:baseline;display:flex;align-items:baseline;gap:8px}
+#pw{font-size:clamp(64px,22vw,92px);line-height:.9;font-weight:800;letter-spacing:-4px;font-variant-numeric:tabular-nums}
+.big.neg #pw,.big.neg .unit{color:var(--neg)}
+.stat.neg .v{color:var(--neg)}
+.unit{font-size:28px;font-weight:700;color:var(--onv)}
+.sub{font-size:14px;color:var(--onv)}
+.sub b{color:var(--on);font-weight:600}
+
+.sw{position:relative;height:48px;margin:44px 0 6px;--pp:0%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.seg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.trk{position:absolute;left:0;right:0;top:16px;height:16px;border-radius:8px;
+  background:linear-gradient(to right,var(--p) 0,var(--p) calc(var(--pp) - 6px),transparent calc(var(--pp) - 6px),transparent calc(var(--pp) + 6px),var(--sch) calc(var(--pp) + 6px),var(--sch) 100%)}
+input[type=range]{touch-action:none;position:absolute;inset:0;width:100%;height:48px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;outline:none}
+input[type=range]::-webkit-slider-runnable-track{background:transparent;height:48px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:44px;background:transparent;border:0}
+input[type=range]::-moz-range-thumb{width:6px;height:44px;border:0;background:transparent}
+.th{position:absolute;left:0;top:2px;width:6px;height:44px;border-radius:3px;background:var(--p);pointer-events:none;will-change:transform;transition:width .25s var(--spring),height .25s var(--spring),top .25s var(--spring)}
+.sw.drag .th{width:4px;height:52px;top:-2px}
+.sw.drag .trk{transform:scaleY(1.35)}
+.trk{transition:transform .25s var(--spring)}
+input[type=range]::-moz-range-track{background:transparent}
+.seg{display:flex;justify-content:space-between}
+.seg button{border:0;background:none;padding:10px 4px;font:inherit;font-size:13px;font-weight:500;color:var(--onv);cursor:pointer;transition:color .2s}
+.seg button{transition:color .2s,transform .35s var(--spring)}
+.seg button.on{color:var(--p);font-weight:700;transform:scale(1.18)}
+
+#apply{width:100%;height:60px;margin-top:20px;border:0;border-radius:30px;background:var(--p);color:var(--onp);font:inherit;font-size:17px;font-weight:700;
+  cursor:pointer;transition:border-radius .35s var(--spring),transform .3s var(--spring),background .2s,color .2s}
+#apply:active:not(:disabled){border-radius:16px;transform:scale(.98)}
+#apply:disabled{background:var(--sch);color:var(--onv);cursor:default}
+
+.stats{display:flex;margin:40px 0 0;padding:20px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stat{flex:1}
+.stat label{display:block;font-size:12px;color:var(--onv);margin-bottom:6px}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:12px;font-weight:600;color:var(--onv);margin-left:2px;letter-spacing:0}
+.stat.warn .v{color:var(--warn)}
+
+.row{display:flex;align-items:center;justify-content:space-between;padding:18px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row span.k{color:var(--onv)}
+.row .val{font-weight:700;text-transform:uppercase;font-size:13px;letter-spacing:.4px}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:36px;height:36px;border:0;border-radius:50%;background:var(--sch);color:var(--on);font-size:18px;cursor:pointer;transition:border-radius .3s var(--spring),transform .3s var(--spring)}
+.step button:active{border-radius:10px;transform:scale(.9)}
+input[type=number]{width:56px;height:36px;text-align:center;border:0;background:transparent;color:var(--on);font:inherit;font-weight:700;font-size:16px;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button{display:none}
+input[type=number]:focus{outline:none;color:var(--p)}
+
+.chart{margin:26px 0 0;background:var(--sch);border-radius:24px;padding:14px 14px 10px;--c:var(--p)}
+.chart.neg{--c:var(--neg)}
+.ch-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.ch-h .tabs{display:flex;gap:2px}
+.ch-h .tabs button{border:0;background:none;padding:4px 10px;border-radius:999px;font:inherit;font-size:12px;font-weight:600;color:var(--onv);cursor:pointer;transition:background .2s,color .2s}
+.ch-h .tabs button.on{background:var(--c);color:var(--onp)}
+.ch-h .now{font-size:15px;font-weight:700;color:var(--c);font-variant-numeric:tabular-nums}
+#cv{display:block;width:100%;height:110px;overflow:hidden}
+#mv{will-change:transform}
+.ch-f{display:flex;justify-content:space-between;font-size:11px;color:var(--onv);margin-top:6px;font-variant-numeric:tabular-nums}
+details.scan{margin-top:8px}
+details.scan>summary{list-style:none;padding:18px 0;font-size:14px;color:var(--onv);cursor:pointer;display:flex;justify-content:space-between}
+details.scan>summary::-webkit-details-marker{display:none}
+details.scan>summary::after{content:"+";font-size:18px;line-height:1}
+details.scan[open]>summary::after{content:"–"}
+#dbg{font-size:11px;color:var(--onv);word-break:break-all;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.hint{font-size:12px;color:var(--onv);line-height:1.5;margin-bottom:12px}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;border:0;border-radius:999px;padding:12px 8px;background:var(--sch);color:var(--on);font:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:border-radius .3s var(--spring),transform .3s var(--spring)}
+.btns button:first-child{background:var(--p);color:var(--onp)}
+.btns button:active{border-radius:12px;transform:scale(.96)}
+.btns button:disabled{opacity:.4}
+input[type=text]{width:100%;height:46px;padding:0 18px;border-radius:23px;border:1px solid var(--line);background:transparent;color:var(--on);font:inherit;font-size:14px;margin:12px 0 4px}
+input[type=text]:focus{outline:none;border-color:var(--p)}
+#msg{font-size:12px;color:var(--onv);min-height:16px;margin:8px 2px}
+.grp>summary{list-style:none;cursor:pointer;padding:12px 0;font-weight:600;font-size:13px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.grp>summary::-webkit-details-marker{display:none}
+.n{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:6px 0;word-break:break-all}
+.n .p{color:var(--onv)}.n .val{font-weight:700;white-space:nowrap}
+.b{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--sch);color:var(--onv)}
+.b.use{background:var(--p);color:var(--onp)}
+footer{margin-top:28px;text-align:center;font-size:11px;color:var(--onv);letter-spacing:.3px}
+/* odometer digits */
+.d{position:relative;display:inline-block;line-height:1;clip-path:inset(0)}
+.d .ph{visibility:hidden}
+.d .s{position:absolute;left:0;top:0;display:block;transition:transform .8s cubic-bezier(.22,1.15,.36,1)}
+.d .s i{display:block;height:1em;line-height:1;font-style:normal}
+.c{display:inline-block;line-height:1}
+#pw,#t,#i,#v{display:inline-block;line-height:1;font-variant-numeric:tabular-nums}
+.big #pw,.big .unit{transition:color .5s}
+/* entrance + micro-animations */
+@keyframes rise{from{opacity:0;transform:translateY(22px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes beat{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.7);opacity:.45}}
+@keyframes warnp{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes pop{0%{transform:scale(1)}35%{transform:scale(1.045);background:var(--p);color:var(--onp)}100%{transform:scale(1)}}
+body>*{animation:rise .7s var(--spring) both;animation-delay:calc(var(--i,0)*60ms)}
+.sub.swap{animation:fade .5s}
+#apply.pop{animation:pop .6s var(--spring)}
+.stat.warn .v{animation:warnp 1.2s ease-in-out infinite}
+details.scan[open]>*:not(summary){animation:rise .45s var(--spring) both}
+.grp[open]>*:not(summary){animation:fade .35s both}
+header h1{display:flex;align-items:center;gap:9px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--onv);transition:background .4s;flex:none}
+.dot.chg{background:var(--p);animation:beat 1.6s ease-in-out infinite}
+.dot.dis{background:var(--neg)}
+.tabs{position:relative}
+.tabs .ind{position:absolute;top:0;bottom:0;left:0;border-radius:999px;background:var(--c);transition:transform .5s var(--spring),width .5s var(--spring),background .4s;pointer-events:none}
+.ch-h .tabs button{position:relative;z-index:1}
+.ch-h .tabs button.on{background:none;color:var(--onp)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header><h1><span class="dot" id="dot"></span>Charging Control</h1><span class="chip" id="pill">…</span></header>
+
+<div class="big" id="big"><span id="pw">–</span><span class="unit">W</span></div>
+<div class="sub" id="sub">–</div>
+
+<div class="chart" id="chart">
+  <div class="ch-h"><div class="tabs" id="tabs"><span class="ind" id="ind"></span><button data-k="ma" class="on">Current</button><button data-k="w">Power</button><button data-k="t">Temp</button></div><span class="now" id="now">–</span></div>
+  <svg id="cv" viewBox="-4 -4 328 118" preserveAspectRatio="none"><g id="grid"></g><g id="mv"><path id="area" fill="var(--c)" opacity=".12"/><path id="ln" fill="none" stroke="var(--c)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></svg>
+  <div class="ch-f"><span id="cmin">–</span><span id="cspan">collecting…</span><span id="cmax">–</span></div>
+</div>
+
+<div class="sw" id="sw">
+  <div class="trk"></div>
+  <div class="th" id="th"></div>
+  <input type="range" id="sl" min="0" max="3" step="any" value="0" aria-label="Charging speed">
+</div>
+<div class="seg" id="seg">
+  <button data-i="0">Auto</button><button data-i="1">18W</button><button data-i="2">33W</button><button data-i="3">MAX</button>
+</div>
+<button id="apply" disabled>Applied</button>
+
+<div class="stats">
+  <div class="stat" id="tt"><label>Temp</label><div class="v"><span id="t">–</span><small>°C</small></div></div>
+  <div class="stat" id="ci"><label>Current</label><div class="v"><span id="i">–</span><small>mA</small></div></div>
+  <div class="stat"><label>Voltage</label><div class="v"><span id="v">–</span><small>V</small></div></div>
+</div>
+
+<div class="row"><span class="k">Active mode</span><span class="val" id="eff">–</span></div>
+<div class="row"><span class="k">Thermal guard (°C)</span>
+  <div class="step"><button id="gm" aria-label="Lower">−</button><input type="number" id="g" step="0.5" min="35" max="60" inputmode="decimal"><button id="gp" aria-label="Raise">+</button></div>
+</div>
+
+<details class="scan">
+  <summary>Node scanner</summary>
+  <div id="dbg"></div>
+  <div class="hint">Lists charging-related sysfs nodes. W = writable, in use = already in nodes.conf.</div>
+  <div class="btns"><button id="probe">Scan</button><button id="copy" disabled>Copy</button><button id="save" disabled>Save</button></div>
+  <input type="text" id="flt" placeholder="Filter (e.g. current, limit, thermal)" style="display:none">
+  <div id="msg"></div>
+  <div id="res"></div>
+</details>
+
+<footer>Charging Control Speed v1.0 · by KacperPorts</footer>
+
+<script>
+const MODES=['auto','w18','w33','max'], NAMES=['Auto','18W','33W','MAX'];
+const sl=document.getElementById('sl'), ap=document.getElementById('apply'), $=id=>document.getElementById(id);
+let curMode='auto', curGuard='', dirty=false;
+let tv=0, dv=0, vel=0, raf=0, lastT=0, dragging=false, lastIdx=0;
+const idx=()=>Math.max(0,Math.min(3,Math.round(+sl.value)));
+function place(){
+  const W=$('sw').clientWidth, x=3+dv/3*(W-6);
+  $('sw').style.setProperty('--pp',x+'px');
+  $('th').style.transform='translateX('+x+'px) translateX(-50%)';
+}
+function stepAnim(now){
+  const dt=Math.min(.032,(now-lastT)/1000); lastT=now;
+  const k=420,c=24;
+  vel+=(-k*(dv-tv)-c*vel)*dt; dv+=vel*dt;
+  if(dv<0){dv=0;if(vel<0)vel=0}else if(dv>3){dv=3;if(vel>0)vel=0}
+  place();
+  if(Math.abs(dv-tv)<.001&&Math.abs(vel)<.01){dv=tv;vel=0;place();raf=0;return}
+  raf=requestAnimationFrame(stepAnim);
+}
+function springTo(t){tv=t;if(!raf){lastT=performance.now();raf=requestAnimationFrame(stepAnim)}}
+function jumpTo(t){tv=dv=t;vel=0;if(raf){cancelAnimationFrame(raf);raf=0}place()}
+window.addEventListener('resize',place);
+function roll(el,text){
+  const sig=text.replace(/[0-9]/g,'0');
+  if(el.dataset.sig!==sig){
+    el.dataset.sig=sig;el.textContent='';
+    for(const ch of text){
+      const n=document.createElement('span');
+      if(/[0-9]/.test(ch)){
+        n.className='d';
+        n.innerHTML='<b class="ph" style="font-weight:inherit">0</b><span class="s">'+[0,1,2,3,4,5,6,7,8,9].map(x=>'<i>'+x+'</i>').join('')+'</span>';
+        n.querySelector('.s').style.transition='none';
+      }else{n.className='c';n.textContent=ch}
+      el.appendChild(n);
+    }
+    void el.offsetWidth;
+  }
+  let k=0;
+  [...text].forEach((ch,j)=>{
+    if(!/[0-9]/.test(ch))return;
+    const s=el.children[j].querySelector('.s');
+    s.style.transition='';s.style.transitionDelay=(k++*35)+'ms';
+    s.style.transform='translateY(-'+ch+'em)';
+  });
+  el.dataset.v=text;el.setAttribute('aria-label',text);
+}
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
+
+function sh(cmd){
+  return new Promise(res=>{
+    const cb='cb_'+Date.now()+Math.random().toString(36).slice(2);
+    window[cb]=(e,o,er)=>{delete window[cb];res({e,o:o||'',er:er||''})};
+    try{ksu.exec(cmd,'{}',cb)}catch(x){res({e:-1,o:'',er:String(x)})}
+  });
+}
+const BASE=(typeof ksu!=='undefined'&&typeof ksu.base==='function'&&ksu.base())||'/data/adb/modules/chargectl';
+const CTL='MOD='+BASE+' sh '+BASE+'/chargectl.sh';
+const BOLT='<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>';
+
+function paint(){
+  const v=idx();
+    document.querySelectorAll('#seg button').forEach((b,k)=>b.classList.toggle('on',k===v));
+  if($('pill').textContent!==NAMES[v]){$('pill').textContent=NAMES[v];$('pill').classList.add('pop');setTimeout(()=>$('pill').classList.remove('pop'),220)}
+  dirty = MODES[v]!==curMode || (curGuard!=='' && String(Math.round($('g').value*10))!==curGuard);
+  ap.disabled=!dirty;
+  ap.textContent=dirty?'Apply '+NAMES[v]:'Applied';
+}
+function setTxt(id,val){const e=$(id);if(e.textContent!==val){e.textContent=val;const t=e.closest('.tile')||e.closest('.big');if(t){t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')}}}
+
+const HN=180, STEP=1000, hist={ma:[],w:[],t:[]}, UNIT={ma:'mA',w:'W',t:'\u00b0C'}, SPAN={ma:600,w:3,t:1.5};
+let ck='ma';
+function smooth(P){
+  let d='M'+P[0][0].toFixed(1)+' '+P[0][1].toFixed(1);
+  for(let i=0;i<P.length-1;i++){
+    const p0=P[i-1]||P[i],p1=P[i],p2=P[i+1],p3=P[i+2]||p2;
+    d+=' C'+(p1[0]+(p2[0]-p0[0])/6).toFixed(1)+' '+(p1[1]+(p2[1]-p0[1])/6).toFixed(1)+' '+(p2[0]-(p3[0]-p1[0])/6).toFixed(1)+' '+(p2[1]-(p3[1]-p1[1])/6).toFixed(1)+' '+p2[0].toFixed(1)+' '+p2[1].toFixed(1);
+  }
+  return d;
+}
+function drawChart(slide){
+  const a=hist[ck], W=320, H=110, u=UNIT[ck], dx=W/(HN-1);
+  let g='';for(let k=0;k<5;k++){const y=(k*H/4).toFixed(1);g+=`<line x1="-4" x2="${W+4}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`}
+  $('grid').innerHTML=g;
+  const fmt=v=>ck==='w'||ck==='t'?v.toFixed(1):String(Math.round(v));
+  if(a.length<2){$('ln').setAttribute('d','');$('area').setAttribute('d','');$('cspan').textContent='collecting…';return}
+  let e=a[0];const sm=a.map(v=>(e+=(v-e)*.45));
+  let lo=Math.min(...sm),hi=Math.max(...sm);
+  if(hi-lo<SPAN[ck]){const c=(hi+lo)/2;lo=c-SPAN[ck]/2;hi=c+SPAN[ck]/2}
+  const pad=(hi-lo)*.12;lo-=pad;hi+=pad;
+  const P=sm.map((v,i)=>[W-(sm.length-1-i)*dx, H-(v-lo)/(hi-lo)*H]);
+  const d=smooth(P);
+  $('ln').setAttribute('d',d);
+  $('area').setAttribute('d',d+' L'+P[P.length-1][0].toFixed(1)+' '+H+' L'+P[0][0].toFixed(1)+' '+H+' Z');
+  const mv=$('mv');
+  mv.style.transition='none';
+  if(slide){mv.style.transform='translateX('+dx+'px)';void mv.getBoundingClientRect();mv.style.transition='transform '+STEP+'ms linear'}
+  mv.style.transform='translateX(0)';
+  const last=a[a.length-1];
+  $('now').textContent=(ck==='t'?'':(last>0?'+':last<0?'\u2212':''))+fmt(Math.abs(last))+' '+u;
+  $('cmin').textContent='min '+fmt(Math.min(...a));
+  $('cmax').textContent='max '+fmt(Math.max(...a));
+  const sec=Math.round(a.length*STEP/1000);$('cspan').textContent=sec>=90?Math.round(sec/60)+' min':sec+' s';
+}
+function pushHist(ma,w,t){
+  [['ma',ma],['w',w],['t',t]].forEach(([k,v])=>{if(v===null||isNaN(v))return;const a=hist[k];a.push(v);if(a.length>HN)a.shift()});
+  drawChart(true);
+}
+function moveInd(){const b=document.querySelector('#tabs button.on');if(!b)return;const i=$('ind');i.style.width=b.offsetWidth+'px';i.style.transform='translateX('+b.offsetLeft+'px)'}
+window.addEventListener('resize',moveInd);
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{ck=b.dataset.k;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));buzz();moveInd();drawChart(false)}));
+async function refresh(){
+  const r=await sh(CTL+' status'); const m={};
+  r.o.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)m[l.slice(0,i)]=l.slice(i+1)});
+  if(m.mode)curMode=m.mode;
+  if(m.guard)curGuard=m.guard;
+  if(!dirty&&!dragging&&!raf){
+    if(m.mode){const k=Math.max(0,MODES.indexOf(m.mode));sl.value=k;jumpTo(k)}
+    if(m.guard&&document.activeElement!==$('g'))$('g').value=(m.guard/10).toFixed(1);
+  }
+  paint();
+  const tc=m.temp?m.temp/10:null;
+  roll($('t'),tc!==null?tc.toFixed(1):'–');
+  $('tt').classList.toggle('warn',tc!==null&&curGuard!==''&&tc>=curGuard/10-3);
+  const st=(m.status||'').toLowerCase(), cn=m.current_now?+m.current_now:0;
+  let state;  // 'chg' | 'dis' | 'idle'
+  if(Math.abs(cn)>50000) state=cn<0?'chg':'dis';   // direction of current wins (status can flicker)
+  else if(st.startsWith('charging')||st==='full') state='chg';
+  else if(st.startsWith('discharging')) state='dis';
+  else state='idle';
+  const sg=state==='chg'?'+':(state==='dis'?'\u2212':'');
+  const ma=m.current_now?Math.round(Math.abs(cn)/1000):null;
+  roll($('i'),ma===null?'–':sg+ma);
+  roll($('v'),m.voltage_now?(m.voltage_now/1e6).toFixed(2):'–');
+  const w=(m.voltage_now&&m.current_now)?(Math.abs(m.voltage_now*cn)/1e12).toFixed(1):null;
+  roll($('pw'),w===null?'–':sg+w);
+  $('big').classList.toggle('neg',state==='dis');
+  $('chart').classList.toggle('neg',state==='dis');
+  pushHist(ma===null?null:(state==='dis'?-1:1)*ma, w===null?null:(state==='dis'?-1:1)*parseFloat(w), tc);
+  $('ci').classList.toggle('neg',state==='dis');
+  const pin=(m.in_mv&&m.in_ma)?(m.in_mv*m.in_ma/1e6).toFixed(1)+' W':'–';
+  if($('sub').dataset.s!==state){$('sub').dataset.s=state;$('sub').classList.remove('swap');void $('sub').offsetWidth;$('sub').classList.add('swap');$('dot').className='dot '+state}
+  $('sub').innerHTML=state==='chg'?'charging into battery · charger <b>'+pin+'</b>':(state==='dis'?'discharging · drawn from battery':'plugged in · not charging');
+  $('dbg').textContent=m.dbg||'';
+  $('eff').textContent=(m.effective||'–')+(m.effective&&m.effective!==m.mode?' · guard':'');
+}
+sl.addEventListener('pointerdown',()=>{dragging=true;$('sw').classList.add('drag')});
+const endDrag=()=>{if(!dragging)return;dragging=false;$('sw').classList.remove('drag');const k=idx();sl.value=k;springTo(k);buzz();paint()};
+['pointerup','pointercancel','touchend','touchcancel','blur','contextmenu'].forEach(t=>window.addEventListener(t,endDrag));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)endDrag()});
+sl.addEventListener('lostpointercapture',endDrag);
+sl.addEventListener('input',()=>{
+  if(raf){cancelAnimationFrame(raf);raf=0}
+  vel=0;tv=dv=+sl.value;place();
+  const k=idx();if(k!==lastIdx){lastIdx=k;buzz()}
+  paint();
+});
+sl.addEventListener('change',()=>{if(!dragging){const k=idx();sl.value=k;springTo(k);paint()}});
+document.querySelectorAll('#seg button').forEach(b=>b.addEventListener('click',()=>{const k=+b.dataset.i;sl.value=k;lastIdx=k;springTo(k);buzz();paint()}));
+$('g').addEventListener('input',paint);
+const bump=d=>{const g=$('g');g.value=Math.min(60,Math.max(35,(+g.value||45)+d)).toFixed(1);buzz();paint()};
+$('gm').onclick=()=>bump(-1);$('gp').onclick=()=>bump(1);
+ap.addEventListener('click',async()=>{
+  ap.disabled=true; ap.textContent='Applying…';
+  await sh(CTL+' guard '+Math.round($('g').value*10));
+  await sh(CTL+' set '+MODES[idx()]);
+  buzz(); dirty=false; await refresh();
+  ap.classList.remove('pop');void ap.offsetWidth;ap.classList.add('pop');
+});
+let probeRaw='', usedNodes=[];
+function msg(t){$('msg').textContent=t}
+function renderProbe(){
+  const q=$('flt').value.toLowerCase(), groups={}, other=[];
+  probeRaw.split('\n').forEach(l=>{
+    if(!l.trim())return;
+    const i=l.indexOf(' = ');
+    if(i<0){other.push(l);return}
+    let path=l.slice(0,i), val=l.slice(i+3), w=/\[W\]\s*$/.test(val);
+    val=val.replace(/\s*\[W\]\s*$/,'').trim();
+    if(q&&!(path+' '+val).toLowerCase().includes(q))return;
+    const m=path.match(/power_supply\/([^/]+)\/(.+)$/)||path.match(/(thermal_message)\/(.+)$/);
+    const g=m?m[1]:'other';(groups[g]=groups[g]||[]).push({path,name:m?m[2]:path,val,w});
+  });
+  let h='';
+  Object.keys(groups).sort().forEach(g=>{
+    const items=groups[g], nw=items.filter(x=>x.w).length;
+    h+=`<details class="grp"${q?' open':''}><summary>${g} <span class="b">${items.length} nodes${nw?', '+nw+' W':''}</span></summary>`;
+    items.forEach(x=>{
+      const use=usedNodes.includes(x.path);
+      h+=`<div class="n"><span class="p">${x.name}${x.w?'<span class="b">W</span>':''}${use?'<span class="b use">in use</span>':''}</span><span class="val">${x.val||'–'}</span></div>`;
+    });
+    h+='</details>';
+  });
+  if(other.length)h+=`<details class="grp"><summary>Other</summary>${other.map(o=>`<div class="n"><span class="p">${o}</span><span class="val">present</span></div>`).join('')}</details>`;
+  $('res').innerHTML=h||'<div class="hint">No matches</div>';
+}
+$('probe').onclick=async()=>{
+  msg('Scanning…');
+  const [r,c]=await Promise.all([sh(CTL+' probe'),sh("grep -E '^(limit|thermal) ' /data/adb/chargectl/nodes.conf")]);
+  probeRaw=r.o; usedNodes=c.o.split('\n').map(l=>l.split(/\s+/)[1]).filter(Boolean);
+  if(!probeRaw){msg('Scan failed: '+(r.er||'no output'));return}
+  $('flt').style.display='block';$('copy').disabled=false;$('save').disabled=false;
+  msg(probeRaw.split('\n').filter(l=>l.includes(' = ')).length+' nodes found');
+  renderProbe();
+};
+$('flt').addEventListener('input',renderProbe);
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(probeRaw);msg('Copied to clipboard')}
+  catch(e){const t=document.createElement('textarea');t.value=probeRaw;document.body.appendChild(t);t.select();
+    try{document.execCommand('copy');msg('Copied to clipboard')}catch(x){msg('Copy failed, use Save instead')}t.remove()}
+};
+$('save').onclick=async()=>{
+  const r=await sh(CTL+' probe > /sdcard/chargectl_probe.txt 2>&1; [ -s /sdcard/chargectl_probe.txt ] && echo ok');
+  msg(r.o.includes('ok')?'Saved to /sdcard/chargectl_probe.txt':'Save failed');
+};
+[...document.body.children].forEach((e,k)=>e.style.setProperty('--i',k));
+place();paint();refresh();setTimeout(moveInd,50);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(moveInd);
+let busy=false;setInterval(async()=>{if(busy)return;busy=true;try{await refresh()}finally{busy=false}},STEP);
+</script>
+</body>
+</html>
